@@ -336,41 +336,36 @@ Now provide a detailed and accurate answer based ONLY on the research paper cont
         }
 
         # 5. SUMMARY FUNCTION
-   
     
-def summarize_paper():
-    """Generate and cache the research paper summary."""
+    # 5. SUMMARY FUNCTION
+    def summarize_paper():
+        """Generate and cache the research paper summary."""
 
-    # Create a unique cache key from the uploaded papers
-    complete_text = "\n\n".join(all_chunks)
+        complete_text = "\n\n".join(all_chunks)
 
-    cache_key = hashlib.sha256(
-        complete_text.encode("utf-8")
-    ).hexdigest()
+        cache_key = hashlib.sha256(
+            complete_text.encode("utf-8")
+        ).hexdigest()
 
-    cache_dir = "data/summary_cache"
-    os.makedirs(cache_dir, exist_ok=True)
+        cache_dir = "data/summary_cache"
+        os.makedirs(cache_dir, exist_ok=True)
 
-    cache_file = os.path.join(
-        cache_dir,
-        f"{cache_key}.json"
-    )
+        cache_file = os.path.join(
+            cache_dir,
+            f"{cache_key}.json"
+        )
 
-    # Check whether summary already exists
-    if os.path.exists(cache_file):
-        with open(cache_file, "r", encoding="utf-8") as file:
-            cached_result = json.load(file)
+        # Return saved summary if available
+        if os.path.exists(cache_file):
+            with open(cache_file, "r", encoding="utf-8") as file:
+                return json.load(file)
 
-        return cached_result
+        paper_text = complete_text[:12000]
 
-    # Generate summary only if cache is not available
-    paper_text = complete_text[:12000]
+        summary_prompt = f"""
+Create a complete research paper summary.
 
-    summary_prompt = f"""
-You are an AI Research Paper Assistant.
-
-Create a complete summary using these headings:
-
+Use these headings:
 ## Abstract / Main Idea
 ## Methodology
 ## Key Findings
@@ -378,32 +373,74 @@ Create a complete summary using these headings:
 ## Conclusion
 
 Use simple language.
-Include important methods and results.
 Do not invent information.
-Use only the provided research paper text.
+Use only the research paper text.
 
 RESEARCH PAPER:
 {paper_text}
 """
 
-    summary = generate_response(summary_prompt)
+        summary = generate_response(summary_prompt)
 
-    summary_sources = []
+        summary_sources = []
+        for source in chunk_sources:
+            if source not in summary_sources:
+                summary_sources.append(source)
 
-    for source in chunk_sources:
-        if source not in summary_sources:
-            summary_sources.append(source)
+        result = {
+            "summary": summary,
+            "sources": summary_sources
+        }
 
-    result = {
-        "summary": summary,
-        "sources": summary_sources
-    }
+        with open(cache_file, "w", encoding="utf-8") as file:
+            json.dump(result, file, ensure_ascii=False, indent=4)
 
-    # Save summary for future use
-    with open(cache_file, "w", encoding="utf-8") as file:
-        json.dump(result, file, ensure_ascii=False, indent=4)
+        return result
 
-    return result
+    # 6. COMPARISON FUNCTION
+    def compare_papers(paper_name_1, paper_name_2):
+        if paper_name_1 == paper_name_2:
+            raise ValueError("Please select two different research papers.")
+
+        if paper_name_1 not in paper_texts:
+            raise ValueError(f"Paper not found: {paper_name_1}")
+
+        if paper_name_2 not in paper_texts:
+            raise ValueError(f"Paper not found: {paper_name_2}")
+
+        paper_1_text = paper_texts[paper_name_1][:15000]
+        paper_2_text = paper_texts[paper_name_2][:15000]
+
+        comparison_prompt = f"""
+Compare these two research papers using only their content.
+
+PAPER 1: {paper_name_1}
+{paper_1_text}
+
+PAPER 2: {paper_name_2}
+{paper_2_text}
+
+Include:
+1. Main Idea
+2. Methodology
+3. Key Findings
+4. Limitations
+5. Conclusions
+6. Overall Comparison
+7. Comparison Table
+
+Do not invent information.
+"""
+
+        comparison = generate_response(comparison_prompt)
+
+        return {
+            "comparison": comparison,
+            "papers": [paper_name_1, paper_name_2]
+        }
+
+    # 7. RETURN ALL THREE FUNCTIONS
+    return ask_question, summarize_paper, compare_papers
 
     # 6. COMPARISON FUNCTION
     def compare_papers(paper_name_1, paper_name_2):
