@@ -77,15 +77,16 @@ def _generate_with_groq(prompt):
     answer = response.choices[0].message.content
     if not answer:
         if not response.choices:
-            raise RuntimeError("Groq returned no choices.")
+         raise RuntimeError("Groq returned no choices.")
 
-        content = response.choices[0].message.content
+    content = response.choices[0].message.content
 
     if not content or not content.strip():
        raise RuntimeError("Groq returned an empty response.")
 
        return content.strip()
-     return answer.strip()
+
+    return answer.strip()
 
 
 def _generate_with_gemini(prompt):
@@ -336,7 +337,7 @@ Now provide a detailed and accurate answer based ONLY on the research paper cont
             "sources": sources
         }
 
-       # 5. SUMMARY FUNCTION
+        # 5. SUMMARY FUNCTION
     def summarize_paper():
         """
         Generate a summary of the complete research paper in small batches.
