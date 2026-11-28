@@ -5,6 +5,8 @@ import re
 import faiss
 import numpy as np
 import ollama
+import hashlib
+import json
 
 from groq import Groq
 from google import genai
@@ -335,21 +337,39 @@ Now provide a detailed and accurate answer based ONLY on the research paper cont
 
         # 5. SUMMARY FUNCTION
    
-    def summarize_paper():
-        """Generate a complete paper summary using one API request."""
+    
+def summarize_paper():
+    """Generate and cache the research paper summary."""
 
-        complete_text = "\n\n".join(all_chunks)
+    # Create a unique cache key from the uploaded papers
+    complete_text = "\n\n".join(all_chunks)
 
-        # Keep the prompt within API token limits
-        max_chars = 12000
-        paper_text = complete_text[:max_chars]
+    cache_key = hashlib.sha256(
+        complete_text.encode("utf-8")
+    ).hexdigest()
 
-        summary_prompt = f"""
+    cache_dir = "data/summary_cache"
+    os.makedirs(cache_dir, exist_ok=True)
+
+    cache_file = os.path.join(
+        cache_dir,
+        f"{cache_key}.json"
+    )
+
+    # Check whether summary already exists
+    if os.path.exists(cache_file):
+        with open(cache_file, "r", encoding="utf-8") as file:
+            cached_result = json.load(file)
+
+        return cached_result
+
+    # Generate summary only if cache is not available
+    paper_text = complete_text[:12000]
+
+    summary_prompt = f"""
 You are an AI Research Paper Assistant.
 
-Create a clear and complete summary of this research paper.
-
-Use these headings:
+Create a complete summary using these headings:
 
 ## Abstract / Main Idea
 ## Methodology
@@ -357,30 +377,33 @@ Use these headings:
 ## Limitations
 ## Conclusion
 
-Instructions:
-1. Explain important points clearly.
-2. Use simple language.
-3. Include important methods and results.
-4. Do not invent information.
-5. Use only the provided research paper text.
-6. If any information is missing, mention that.
+Use simple language.
+Include important methods and results.
+Do not invent information.
+Use only the provided research paper text.
 
 RESEARCH PAPER:
-
 {paper_text}
 """
 
-        summary = generate_response(summary_prompt)
+    summary = generate_response(summary_prompt)
 
-        summary_sources = []
-        for source in chunk_sources:
-            if source not in summary_sources:
-                summary_sources.append(source)
+    summary_sources = []
 
-        return {
-            "summary": summary,
-            "sources": summary_sources
-        }
+    for source in chunk_sources:
+        if source not in summary_sources:
+            summary_sources.append(source)
+
+    result = {
+        "summary": summary,
+        "sources": summary_sources
+    }
+
+    # Save summary for future use
+    with open(cache_file, "w", encoding="utf-8") as file:
+        json.dump(result, file, ensure_ascii=False, indent=4)
+
+    return result
 
     # 6. COMPARISON FUNCTION
     def compare_papers(paper_name_1, paper_name_2):
@@ -462,3 +485,4 @@ Now generate the comparison.
 
     # 7. RETURN ALL THREE FUNCTIONS
     return ask_question, summarize_paper, compare_papers
+
