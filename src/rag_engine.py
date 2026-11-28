@@ -334,117 +334,45 @@ Now provide a detailed and accurate answer based ONLY on the research paper cont
         }
 
         # 5. SUMMARY FUNCTION
+   
     def summarize_paper():
-        """
-        Generate a summary of the complete research paper in small batches.
-        """
+        """Generate a complete paper summary using one API request."""
 
-        batch_size = 2
-        batch_summaries = []
+        complete_text = "\n\n".join(all_chunks)
 
-        # Divide the complete paper into small batches
-        batches = [
-            all_chunks[i:i + batch_size]
-            for i in range(0, len(all_chunks), batch_size)
-        ]
+        # Keep the prompt within API token limits
+        max_chars = 12000
+        paper_text = complete_text[:max_chars]
 
-        # Generate a short summary for each batch
-        for batch_number, batch in enumerate(batches, start=1):
-
-            batch_text = "\n\n".join(batch)
-
-            batch_prompt = f"""
-You are a research paper summarization assistant.
-
-Summarize this part of the research paper in maximum 100 words.
-
-Include:
-1. Main idea
-2. Methodology
-3. Important findings
-4. Important results
-
-Use only the given text.
-Do not add outside information.
-
-PAPER PART {batch_number}:
-
-{batch_text}
-"""
-
-            batch_summary = generate_response(batch_prompt)
-            batch_summaries.append(batch_summary)
-
-        # Combine summaries from all batches
-        combined_notes = "\n\n".join(batch_summaries)
-
-        # If notes are lengthy, summarize them in smaller groups
-        while len(combined_notes) > 12000:
-
-            notes_list = [
-                combined_notes[i:i + 6000]
-                for i in range(0, len(combined_notes), 6000)
-            ]
-
-            reduced_notes = []
-
-            for notes in notes_list:
-
-                reduce_prompt = f"""
-Summarize the following research paper notes.
-Preserve important methods, findings and results.
-Use only the provided information.
-Keep the summary concise.
-
-NOTES:
-
-{notes}
-"""
-
-                reduced_notes.append(
-                    generate_response(reduce_prompt)
-                )
-
-            combined_notes = "\n\n".join(reduced_notes)
-
-        # Generate the final complete paper summary
         summary_prompt = f"""
 You are an AI Research Paper Assistant.
 
-Create a complete summary of the entire research paper
-using the notes from all parts.
+Create a clear and complete summary of this research paper.
 
 Use these headings:
 
 ## Abstract / Main Idea
-Explain the purpose and main idea.
-
 ## Methodology
-Explain the methods and techniques used.
-
 ## Key Findings
-Explain the important findings and results.
-
 ## Limitations
-Mention limitations if available in the notes.
-
 ## Conclusion
-Explain the final conclusion.
 
-Use simple and clear language.
-Do not invent information.
-Use only the provided notes.
+Instructions:
+1. Explain important points clearly.
+2. Use simple language.
+3. Include important methods and results.
+4. Do not invent information.
+5. Use only the provided research paper text.
+6. If any information is missing, mention that.
 
-NOTES FROM THE COMPLETE RESEARCH PAPER:
+RESEARCH PAPER:
 
-{combined_notes}
+{paper_text}
 """
 
         summary = generate_response(summary_prompt)
 
-        # Collect unique sources
         summary_sources = []
-
         for source in chunk_sources:
             if source not in summary_sources:
                 summary_sources.append(source)
