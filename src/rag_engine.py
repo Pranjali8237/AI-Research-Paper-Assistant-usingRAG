@@ -1,4 +1,3 @@
-
 import os
 import fitz
 import re
@@ -6,13 +5,91 @@ import faiss
 import numpy as np
 import ollama
 
+from google import genai
+from dotenv import load_dotenv
 from sentence_transformers import SentenceTransformer
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
+# Load local environment variables
+load_dotenv()
+
+_gemini_client = None
+
+
+def get_setting(name, default=None):
+    """Read settings from environment variables or Streamlit Cloud secrets."""
+
+    value = os.getenv(name)
+
+    if value:
+        return value
+
+    try:
+        import streamlit as st
+        return st.secrets.get(name, default)
+    except Exception:
+        return default
+
+
+def generate_response(prompt):
+    """Generate a response using Ollama locally or Gemini in the cloud."""
+
+    provider = get_setting("LLM_PROVIDER", "ollama").lower()
+
+    if provider == "gemini":
+
+        global _gemini_client
+
+        api_key = get_setting("GEMINI_API_KEY")
+
+        if not api_key:
+            raise ValueError(
+                "GEMINI_API_KEY is missing. Add it to Streamlit Secrets."
+            )
+
+        if _gemini_client is None:
+            _gemini_client = genai.Client(api_key=api_key)
+
+        model_name = get_setting(
+            "GEMINI_MODEL",
+            "gemini-3.8-flash"
+        )
+
+        response = _gemini_client.models.generate_content(
+            model=model_name,
+            contents=prompt
+        )
+
+        if not response.text:
+            raise ValueError("Gemini returned an empty response.")
+
+        return response.text.strip()
+
+    elif provider == "ollama":
+
+        response = ollama.chat(
+            model="llama3.2",
+            messages=[
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ]
+        )
+
+        return response["message"]["content"].strip()
+
+    else:
+        raise ValueError(
+            f"Unsupported LLM_PROVIDER: {provider}. "
+            "Use 'ollama' or 'gemini'."
+        )
+
+
 def create_rag_engine(pdf_paths):
 
-    # 1. LOAD ALL PDFS
+    # 1. LOAD ALL PDFs
 
     all_chunks = []
     chunk_sources = []
@@ -43,10 +120,12 @@ def create_rag_engine(pdf_paths):
 
                 for chunk in page_chunks:
                     all_chunks.append(chunk)
+
                     chunk_sources.append({
                         "pdf": paper_name,
                         "page": page_number
                     })
+
         finally:
             document.close()
 
@@ -69,7 +148,7 @@ def create_rag_engine(pdf_paths):
     index = faiss.IndexFlatL2(embeddings.shape[1])
     index.add(embeddings)
 
-    # 4. ASK QUESTION FUNCTION (EXISTING Q&A)
+    # 4. QUESTION ANSWERING FUNCTION
 
     def ask_question(question, chat_history=None):
 
@@ -90,6 +169,7 @@ def create_rag_engine(pdf_paths):
             ]
 
         question_embedding = model.encode([search_question])
+
         question_embedding = np.array(
             question_embedding
         ).astype("float32")
@@ -169,12 +249,7 @@ Now provide a detailed and accurate answer based ONLY
 on the research paper context.
 """
 
-        response = ollama.chat(
-            model="llama3.2",
-            messages=[{"role": "user", "content": prompt}]
-        )
-
-        answer = response["message"]["content"].strip()
+        answer = generate_response(prompt)
 
         not_found_phrases = [
             "i could not find",
@@ -199,7 +274,7 @@ on the research paper context.
             "sources": sources
         }
 
-    # 5. EXISTING SUMMARY FUNCTION (FORMAT PRESERVED)
+    # 5. SUMMARY FUNCTION
 
     def summarize_paper():
 
@@ -262,17 +337,7 @@ Research Paper:
 Now generate the structured research paper summary.
 """
 
-        response = ollama.chat(
-            model="llama3.2",
-            messages=[
-                {
-                    "role": "user",
-                    "content": summary_prompt
-                }
-            ]
-        )
-
-        summary = response["message"]["content"].strip()
+        summary = generate_response(summary_prompt)
 
         summary_sources = []
 
@@ -285,7 +350,7 @@ Now generate the structured research paper summary.
             "sources": summary_sources
         }
 
-    # 6. NEW COMPARISON FUNCTION
+    # 6. PAPER COMPARISON FUNCTION
 
     def compare_papers(paper_name_1, paper_name_2):
 
@@ -311,8 +376,6 @@ Now generate the structured research paper summary.
             raise ValueError(
                 "One or both PDFs contain no readable text."
             )
-
-        # Keep prompt size manageable.
 
         max_chars_per_paper = 15000
 
@@ -370,17 +433,7 @@ limitations and conclusion.
 Now generate the comparison.
 """
 
-        response = ollama.chat(
-            model="llama3.2",
-            messages=[
-                {
-                    "role": "user",
-                    "content": comparison_prompt
-                }
-            ]
-        )
-
-        comparison = response["message"]["content"].strip()
+        comparison = generate_response(comparison_prompt)
 
         return {
             "comparison": comparison,
