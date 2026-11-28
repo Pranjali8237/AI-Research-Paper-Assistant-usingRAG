@@ -46,48 +46,44 @@ def _is_temporary_api_error(error):
 
 
 def _generate_with_groq(prompt):
-    """Generate with Groq using a bounded request time and no hidden SDK retries."""
+    """Generate response using Groq."""
     global _groq_client
 
     api_key = get_setting("GROQ_API_KEY")
+
     if not api_key:
-        raise ValueError(
-            "GROQ_API_KEY is missing. Add it to Streamlit Cloud Secrets."
-        )
+        raise ValueError("GROQ_API_KEY is missing.")
 
     if _groq_client is None:
         _groq_client = Groq(
             api_key=api_key,
-            timeout=20.0,
+            timeout=30.0,
             max_retries=0
         )
 
     model_name = get_setting(
         "GROQ_MODEL",
-        "llama-3.3-70b-versatile"
+        "openai/gpt-oss-20b"
     )
 
     response = _groq_client.chat.completions.create(
         model=model_name,
-        messages=[{"role": "user", "content": prompt}],
+        messages=[
+            {"role": "user", "content": prompt}
+        ],
         temperature=0.2,
-        max_tokens=1800,
+        max_tokens=1800
     )
 
-    answer = response.choices[0].message.content
-    if not answer:
-        if not response.choices:
-         raise RuntimeError("Groq returned no choices.")
+    if not response.choices:
+        raise RuntimeError("Groq returned no choices.")
 
     content = response.choices[0].message.content
 
     if not content or not content.strip():
-       raise RuntimeError("Groq returned an empty response.")
+        raise RuntimeError("Groq returned an empty response.")
 
-       return content.strip()
-
-    return answer.strip()
-
+    return content.strip()
 
 def _generate_with_gemini(prompt):
     """Generate with Gemini with a bounded request time and one SDK attempt."""
