@@ -76,9 +76,16 @@ def _generate_with_groq(prompt):
 
     answer = response.choices[0].message.content
     if not answer:
-        raise RuntimeError("Groq returned an empty response.")
+        if not response.choices:
+            raise RuntimeError("Groq returned no choices.")
 
-    return answer.strip()
+        content = response.choices[0].message.content
+
+    if not content or not content.strip():
+       raise RuntimeError("Groq returned an empty response.")
+
+       return content.strip()
+     return answer.strip()
 
 
 def _generate_with_gemini(prompt):
