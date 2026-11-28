@@ -329,55 +329,118 @@ Now provide a detailed and accurate answer based ONLY on the research paper cont
             "sources": sources
         }
 
-    # 5. SUMMARY FUNCTION
+       # 5. SUMMARY FUNCTION
     def summarize_paper():
-        full_text = "\n\n".join(all_chunks)
-        max_characters = 30000
+        """
+        Generate a summary of the complete research paper in small batches.
+        """
 
-        if len(full_text) > max_characters:
-            full_text = full_text[:max_characters]
+        batch_size = 2
+        batch_summaries = []
 
+        # Divide the complete paper into small batches
+        batches = [
+            all_chunks[i:i + batch_size]
+            for i in range(0, len(all_chunks), batch_size)
+        ]
+
+        # Generate a short summary for each batch
+        for batch_number, batch in enumerate(batches, start=1):
+
+            batch_text = "\n\n".join(batch)
+
+            batch_prompt = f"""
+You are a research paper summarization assistant.
+
+Summarize this part of the research paper in maximum 100 words.
+
+Include:
+1. Main idea
+2. Methodology
+3. Important findings
+4. Important results
+
+Use only the given text.
+Do not add outside information.
+
+PAPER PART {batch_number}:
+
+{batch_text}
+"""
+
+            batch_summary = generate_response(batch_prompt)
+            batch_summaries.append(batch_summary)
+
+        # Combine summaries from all batches
+        combined_notes = "\n\n".join(batch_summaries)
+
+        # If notes are lengthy, summarize them in smaller groups
+        while len(combined_notes) > 12000:
+
+            notes_list = [
+                combined_notes[i:i + 6000]
+                for i in range(0, len(combined_notes), 6000)
+            ]
+
+            reduced_notes = []
+
+            for notes in notes_list:
+
+                reduce_prompt = f"""
+Summarize the following research paper notes.
+Preserve important methods, findings and results.
+Use only the provided information.
+Keep the summary concise.
+
+NOTES:
+
+{notes}
+"""
+
+                reduced_notes.append(
+                    generate_response(reduce_prompt)
+                )
+
+            combined_notes = "\n\n".join(reduced_notes)
+
+        # Generate the final complete paper summary
         summary_prompt = f"""
-You are an AI Research Paper Summarization Assistant.
-Summarize the research paper using ONLY the information provided below.
-Do NOT use outside knowledge. Do NOT invent facts.
+You are an AI Research Paper Assistant.
 
-Create a structured summary with exactly these sections:
+Create a complete summary of the entire research paper
+using the notes from all parts.
 
-## 📌 Abstract / Main Idea
-Explain the main purpose, problem and overall idea of the research paper.
+Use these headings:
 
-## 🔬 Methodology
-Explain the methods, algorithms, approaches, experiments or techniques
-used in the research.
+## Abstract / Main Idea
+Explain the purpose and main idea.
 
-## 📊 Key Findings
-Explain the important results, observations or findings reported in the paper.
+## Methodology
+Explain the methods and techniques used.
 
-## ⚠️ Limitations
-Mention limitations, challenges, weaknesses or constraints that are
-explicitly discussed or clearly stated in the paper.
+## Key Findings
+Explain the important findings and results.
 
-## 🎯 Conclusion
-Explain the main conclusion and overall takeaway of the research paper.
+## Limitations
+Mention limitations if available in the notes.
 
-IMPORTANT:
-- Use only information available in the paper.
-- Do not add general knowledge.
-- Do not make unsupported assumptions.
-- Keep each section meaningful and detailed.
-- If a section is not clearly available in the paper, write:
-  "Not clearly stated in the research paper."
+## Conclusion
+Explain the final conclusion.
 
-Research Paper:
-{full_text}
+Use simple and clear language.
+Do not invent information.
+Use only the provided notes.
 
-Now generate the structured research paper summary.
+NOTES FROM THE COMPLETE RESEARCH PAPER:
+
+{combined_notes}
 """
 
         summary = generate_response(summary_prompt)
 
+        # Collect unique sources
         summary_sources = []
+
         for source in chunk_sources:
             if source not in summary_sources:
                 summary_sources.append(source)
